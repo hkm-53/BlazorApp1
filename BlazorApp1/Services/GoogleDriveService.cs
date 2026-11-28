@@ -49,8 +49,8 @@ namespace BlazorApp1.Services
                 if (files.GetArrayLength() == 0)
                     return (null, exakterDateiname, null, $"Datei '{exakterDateiname}' wurde auf Google Drive nicht gefunden.");
 
-                string? fileId = files.GetProperty("id").GetString();
-                string fileName = files.GetProperty("name").GetString() ?? exakterDateiname;
+                string? fileId = files[0].GetProperty("id").GetString();
+                string fileName = files[0].GetProperty("name").GetString() ?? exakterDateiname;
 
                 string dlUrl = apiHost + "/drive/v3/files/" + $"{fileId}?alt=media";
                 var dlReq = new HttpRequestMessage(HttpMethod.Get, dlUrl);
