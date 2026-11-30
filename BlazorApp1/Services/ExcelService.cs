@@ -6,7 +6,7 @@ namespace BlazorApp1.Services
 {
     public class ExcelService
     {
-        private readonly CultureInfo _atCulture = new("de-AT")
+        private readonly CultureInfo _atCulture = new("de-AT");
 
         public List<MenueEintrag> LeseMenue(byte[] menueBytes)
         {
