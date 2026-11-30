@@ -53,4 +53,27 @@
         public int GetSummenzeile(string blatt) =>
             BlattParameter.TryGetValue($"{blatt}|Summenzeile", out var v) && int.TryParse(v, out int z) ? z : 0;
     }
+    public class MenueEintrag
+    {
+        public string MenueId { get; set; } = "";
+        public string Programmname { get; set; } = "";
+        public string Basisverzeichnis { get; set; } = "";
+        public string UnterordnerSchema { get; set; } = "";
+        public string DateinameSchema { get; set; } = "";
+        public string Zielblatt { get; set; } = "Erfassung";
+        public string Status { get; set; } = "Aktiv";
+
+        public string AnzeigeText => $"{MenueId} – {Programmname}";
+        public bool IstFreieAuswahl =>
+            UnterordnerSchema.Contains("Auswahl", StringComparison.OrdinalIgnoreCase) ||
+            DateinameSchema.Contains("Auswahl", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public class DriveEintrag
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public bool IstOrdner { get; set; } = false;
+    }
+
 }

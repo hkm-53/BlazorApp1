@@ -7,34 +7,70 @@
 @inject GoogleDriveService DriveService
 @inject ExcelService ExcelSvc
 
-<h3>Erfassung Energie (Tagesdaten)</h3>
-
-<div class="p-3 mb-3 border rounded bg-light">
-    <h5>Google Drive Verbindung</h5>
-
-    @if (string.IsNullOrEmpty(googleToken))
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="mb-0">@aktuelleUeberschrift</h4>
+    @if (menueListe.Count > 0 && (alleZeilen.Count > 0 || zeigeDriveBrowser))
     {
-        <a href="@DriveService.GeneriereGoogleAuthUrl()" class="btn btn-success btn-lg w-100">
-            1. Mit Google Drive verbinden
-        </a>
-    }
-    else
-    {
-        <button class="btn btn-primary w-100" @onclick="LadeVonGoogleDrive">
-            Datei aus Google Drive neu laden
+        <button class="btn btn-outline-secondary btn-sm" @onclick="ZurueckZumMenue">
+            ← Menü
         </button>
     }
-
-    @if (!string.IsNullOrEmpty(statusText))
-    {
-        <div class="alert alert-info mt-3" style="word-break: break-all;">@statusText</div>
-    }
 </div>
 
-<div class="mb-3">
-    <label class="form-label small text-muted">Alternativ lokale Datei (Notfall / Test):</label>
-    <InputFile OnChange="LokaleDateiLaden" accept=".xlsx" class="form-control" />
-</div>
+@if (string.IsNullOrEmpty(googleToken))
+{
+    <div class="p-3 mb-3 border rounded bg-light">
+        <h5>Google Drive Verbindung</h5>
+        <a href="@GeneriereLoginUrlMitParameter()" class="btn btn-success btn-lg w-100">
+            Mit Google Drive verbinden
+        </a>
+    </div>
+}
+else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
+{
+    <div class="p-3 mb-3 border rounded bg-light">
+        <h5 class="mb-3">Programmauswahl</h5>
+        @foreach (var eintrag in menueListe)
+        {
+            <button class="btn btn-primary btn-lg w-100 mb-2 text-start" @onclick="() => StarteMenueEintrag(eintrag)">
+                @eintrag.AnzeigeText
+            </button>
+        }
+    </div>
+}
+
+@if (zeigeDriveBrowser)
+{
+    <div class="p-3 mb-3 border rounded bg-light">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <strong>Ordnerauswahl: @aktuellerBrowserPfad</strong>
+            @if (browserVerlauf.Count > 1)
+            {
+                <button class="btn btn-sm btn-outline-dark" @onclick="BrowserEbeneZurueck">↑ Zurück</button>
+            }
+        </div>
+        @foreach (var item in browserEintraege)
+        {
+            <button class="btn @(item.IstOrdner ? "btn-outline-primary" : "btn-outline-success") w-100 mb-2 text-start"
+                    @onclick="() => BrowserEintragWaehlen(item)">
+                @(item.IstOrdner ? "📁 " : "📄 ") @item.Name
+            </button>
+        }
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(statusText))
+{
+    <div class="alert alert-info" style="word-break: break-all;">@statusText</div>
+}
+
+@if (alleZeilen.Count == 0 && !zeigeDriveBrowser)
+{
+    <div class="mt-4">
+        <label class="form-label small text-muted">Alternativ lokale Datei vom Gerät öffnen:</label>
+        <InputFile OnChange="LokaleDateiLaden" accept=".xlsx" class="form-control" />
+    </div>
+}
 
 @if (alleZeilen.Count > 0)
 {
@@ -60,7 +96,7 @@
                 @feld.AnzeigeLabel
                 @if (feld.IstFormel)
                 {
-                    <span class="badge bg-secondary ms-2">Formel (schreibgeschützt)</span>
+                    <span class="badge bg-secondary ms-2">Formel</span>
                 }
             </label>
 
@@ -102,22 +138,41 @@
     <button class="btn btn-primary btn-lg w-100 mb-5" @onclick="Speichern">
         @(string.IsNullOrEmpty(aktuelleDriveDateiId)
             ? $"Lokal speichern ({GeneriereZielDateiname()})"
-            : $"In Google Drive überschreiben ({geladenerDateiName})")
+            : $"In Google Drive speichern ({geladenerDateiName})")
     </button>
 }
 
 @code {
+    [SupplyParameterFromQuery(Name = "id")]
+    public string? StartMenueId { get; set; }
+
+    private string aktuelleUeberschrift = "Handy-Erfassung";
     private string statusText = "";
     private string? googleToken = null;
     private string? aktuelleDriveDateiId = null;
-    private string geladenerDateiName = "Erf_Energie_2611.xlsx";
+    private string geladenerDateiName = "";
     private string aktuellesBlattName = "Erfassung";
 
+    private List<MenueEintrag> menueListe = new();
     private byte[]? originalDateiBytes;
     private ExcelSteuerungDaten steuerung = new();
     private List<ZeilenInfo> alleZeilen = new();
     private List<FeldItem> felder = new();
     private int aktuelleZeile = 3;
+
+    // Drive-Browser für Menüpunkt 4
+    private bool zeigeDriveBrowser = false;
+    private string aktuellerBrowserPfad = "";
+    private List<(string Id, string Name)> browserVerlauf = new();
+    private List<DriveEintrag> browserEintraege = new();
+
+    private string GeneriereLoginUrlMitParameter()
+    {
+        string url = DriveService.GeneriereGoogleAuthUrl();
+        if (!string.IsNullOrEmpty(StartMenueId))
+            url += "&state=" + Uri.EscapeDataString(StartMenueId);
+        return url;
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -128,40 +183,157 @@
             foreach (var part in parts)
             {
                 if (part.StartsWith("access_token="))
-                {
                     googleToken = Uri.UnescapeDataString(part.Substring("access_token=".Length));
-                    break;
-                }
+                else if (part.StartsWith("state=") && string.IsNullOrEmpty(StartMenueId))
+                    StartMenueId = Uri.UnescapeDataString(part.Substring("state=".Length));
             }
 
             if (!string.IsNullOrEmpty(googleToken))
             {
-                await LadeVonGoogleDrive();
+                await LadeMenueSteuerung();
             }
         }
     }
 
-    private async Task LadeVonGoogleDrive()
+    private async Task LadeMenueSteuerung()
     {
         if (string.IsNullOrEmpty(googleToken)) return;
 
-        statusText = "Suche und lade Erf_Energie_2611.xlsx aus Google Drive...";
-        var ergebnis = await DriveService.LadeExakteDateiAsync(googleToken, "Erf_Energie_2611.xlsx");
+        statusText = "Lade Programm-Menü (SYS_Menue.xlsx)...";
+        var res = await DriveService.LadeDateiInOrdnerAsync(googleToken, "HANDY_ERFASSUNG/PROGRAMME", "SYS_Menue.xlsx");
 
-        if (ergebnis.Bytes == null)
+        if (res.Bytes == null)
         {
-            statusText = ergebnis.Fehler ?? "Unbekannter Fehler beim Laden.";
+            statusText = res.Fehler ?? "SYS_Menue.xlsx konnte nicht geladen werden.";
             return;
         }
 
-        aktuelleDriveDateiId = ergebnis.DateiId;
-        geladenerDateiName = ergebnis.DateiName;
-        originalDateiBytes = ergebnis.Bytes;
+        menueListe = ExcelSvc.LeseMenue(res.Bytes);
+        statusText = "";
 
-        VerarbeiteExcelBytes(originalDateiBytes);
-        statusText = $"Geladen: {geladenerDateiName} (Blatt: {aktuellesBlattName}, Zeile {aktuelleZeile})";
+        // Falls URL-Parameter ?id=... übergeben wurde, sofort starten
+        if (!string.IsNullOrEmpty(StartMenueId))
+        {
+            var direktWahl = menueListe.FirstOrDefault(m => m.MenueId.Equals(StartMenueId, StringComparison.OrdinalIgnoreCase));
+            if (direktWahl != null)
+            {
+                await StarteMenueEintrag(direktWahl);
+            }
+        }
     }
 
+    private string ErsetzePlatzhalter(string vorlage)
+    {
+        var jetzt = DateTime.Now;
+        return (vorlage ?? "")
+            .Replace("{YYYY}", jetzt.ToString("yyyy"))
+            .Replace("{YY}", jetzt.ToString("yy"))
+            .Replace("{MM}", jetzt.ToString("MM"))
+            .Replace("{YYMM}", jetzt.ToString("yyMM"))
+            .Replace("{YYYYMM}", jetzt.ToString("yyyyMM"));
+    }
+
+    private async Task StarteMenueEintrag(MenueEintrag eintrag)
+    {
+        if (string.IsNullOrEmpty(googleToken)) return;
+
+        aktuelleUeberschrift = eintrag.Programmname;
+        aktuellesBlattName = eintrag.Zielblatt;
+        alleZeilen.Clear();
+        felder.Clear();
+        zeigeDriveBrowser = false;
+
+        string zielOrdner = DriveService.BereinigePfad(eintrag.Basisverzeichnis);
+
+        if (eintrag.IstFreieAuswahl)
+        {
+            statusText = "Öffne Ordnerauswahl...";
+            var ordnerRes = await DriveService.FindeOrdnerIdByPfadAsync(googleToken, zielOrdner);
+            if (ordnerRes.OrdnerId == null)
+            {
+                statusText = ordnerRes.Fehler ?? "Basisordner nicht gefunden.";
+                return;
+            }
+
+            browserVerlauf.Clear();
+            browserVerlauf.Add((ordnerRes.OrdnerId, zielOrdner));
+            aktuellerBrowserPfad = zielOrdner;
+            await LadeBrowserInhalt(ordnerRes.OrdnerId);
+            zeigeDriveBrowser = true;
+            statusText = "";
+            return;
+        }
+
+        string unterordner = ErsetzePlatzhalter(eintrag.UnterordnerSchema).Trim('/');
+        if (!string.IsNullOrEmpty(unterordner))
+            zielOrdner = $"{zielOrdner}/{unterordner}";
+
+        string dateiname = ErsetzePlatzhalter(eintrag.DateinameSchema);
+
+        statusText = $"Lade {dateiname} aus {zielOrdner}...";
+
+        var res = await DriveService.LadeDateiInOrdnerAsync(googleToken, zielOrdner, dateiname);
+        if (res.Bytes == null)
+        {
+            statusText = res.Fehler ?? "Datei konnte nicht geladen werden.";
+            return;
+        }
+        aktuelleDriveDateiId = res.DateiId;
+        geladenerDateiName = res.DateiName;
+        originalDateiBytes = res.Bytes;
+        VerarbeiteExcelBytes(originalDateiBytes, eintrag.Zielblatt);
+        statusText = $"Geladen: {geladenerDateiName} (Zeile {aktuelleZeile})";
+    }
+    private async Task LadeBrowserInhalt(string ordnerId)
+    {
+        if (string.IsNullOrEmpty(googleToken)) return;
+        var res = await DriveService.ListeOrdnerInhaltAsync(googleToken, ordnerId);
+        browserEintraege = res.Eintraege;
+        if (res.Fehler != null) statusText = res.Fehler;
+    }
+    private async Task BrowserEintragWaehlen(DriveEintrag item)
+    {
+        if (string.IsNullOrEmpty(googleToken)) return;
+        if (item.IstOrdner)
+        {
+            browserVerlauf.Add((item.Id, item.Name));
+            aktuellerBrowserPfad = string.Join("/", browserVerlauf.Select(b => b.Name));
+            await LadeBrowserInhalt(item.Id);
+        }
+        else
+        {
+            statusText = $"Lade {item.Name}...";
+            var res = await DriveService.LadeDateiByIdAsync(googleToken, item.Id, item.Name);
+            if (res.Bytes == null)
+            {
+                statusText = res.Fehler ?? "Fehler beim Laden.";
+                return;
+            }
+            zeigeDriveBrowser = false;
+            aktuelleDriveDateiId = res.DateiId;
+            geladenerDateiName = res.DateiName;
+            originalDateiBytes = res.Bytes;
+            VerarbeiteExcelBytes(originalDateiBytes, "Erfassung");
+            statusText = $"Geladen: {geladenerDateiName} (Blatt: {aktuellesBlattName}, Zeile {aktuelleZeile})";
+        }
+    }
+    private async Task BrowserEbeneZurueck()
+    {
+        if (browserVerlauf.Count <= 1) return;
+        browserVerlauf.RemoveAt(browserVerlauf.Count - 1);
+        var aktuell = browserVerlauf.Last();
+        aktuellerBrowserPfad = string.Join("/", browserVerlauf.Select(b => b.Name));
+        await LadeBrowserInhalt(aktuell.Id);
+    }
+    private void ZurueckZumMenue()
+    {
+        alleZeilen.Clear();
+        felder.Clear();
+        zeigeDriveBrowser = false;
+        aktuelleDriveDateiId = null;
+        aktuelleUeberschrift = "Handy-Erfassung";
+        statusText = "";
+    }
     private async Task LokaleDateiLaden(InputFileChangeEventArgs e)
     {
         aktuelleDriveDateiId = null;
@@ -169,48 +341,36 @@
         using var ms = new MemoryStream();
         await e.File.OpenReadStream(10 * 1024 * 1024).CopyToAsync(ms);
         originalDateiBytes = ms.ToArray();
-
-        VerarbeiteExcelBytes(originalDateiBytes);
+        VerarbeiteExcelBytes(originalDateiBytes, "Erfassung");
     }
-
-    private void VerarbeiteExcelBytes(byte[] daten)
+    private void VerarbeiteExcelBytes(byte[] daten, string zielBlatt)
     {
         using var ms = new MemoryStream(daten);
         using var workbook = new XLWorkbook(ms);
-
         steuerung = ExcelSvc.LeseSteuerung(workbook);
-        var sheet = ExcelSvc.GetArbeitsblatt(workbook, "Erfassung");
+        var sheet = ExcelSvc.GetArbeitsblatt(workbook, zielBlatt);
         aktuellesBlattName = sheet.Name;
-
         alleZeilen = ExcelSvc.LeseZeilenListe(sheet, steuerung, out aktuelleZeile);
         felder = ExcelSvc.LeseZeilenFelder(sheet, aktuelleZeile, steuerung);
     }
-
     private void ZeileWechseln(ChangeEventArgs e)
     {
         if (originalDateiBytes == null || !int.TryParse(e.Value?.ToString(), out int gewaehlteZeile)) return;
-
         aktuelleZeile = gewaehlteZeile;
         using var ms = new MemoryStream(originalDateiBytes);
         using var workbook = new XLWorkbook(ms);
         var sheet = ExcelSvc.GetArbeitsblatt(workbook, aktuellesBlattName);
-
         felder = ExcelSvc.LeseZeilenFelder(sheet, aktuelleZeile, steuerung);
     }
-
     private string GeneriereZielDateiname() => $"Erf_Energie_{DateTime.Now:yyMMdd}.xlsx";
-
     private async Task Speichern()
     {
         if (originalDateiBytes == null) return;
-
         originalDateiBytes = ExcelSvc.SchreibeZeile(originalDateiBytes, aktuellesBlattName, aktuelleZeile, felder, steuerung);
-
         if (!string.IsNullOrEmpty(googleToken) && !string.IsNullOrEmpty(aktuelleDriveDateiId))
         {
             statusText = "Speichere direkt auf Google Drive...";
             var res = await DriveService.UeberschreibeDateiAsync(googleToken, aktuelleDriveDateiId, originalDateiBytes);
-
             if (res.Erfolg)
             {
                 statusText = $"ERFOLG! Zeile {aktuelleZeile} wurde sauber in {geladenerDateiName} auf Google Drive gespeichert.";
@@ -218,7 +378,6 @@
             }
             statusText = $"Google Drive Fehler ({res.Fehler}) – starte lokalen Notfall-Download...";
         }
-
         using var outStream = new MemoryStream(originalDateiBytes);
         using var streamRef = new DotNetStreamReference(outStream);
         await JS.InvokeVoidAsync("downloadFileFromStream", GeneriereZielDateiname(), streamRef);

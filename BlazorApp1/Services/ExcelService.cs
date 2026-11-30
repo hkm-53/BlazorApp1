@@ -6,7 +6,44 @@ namespace BlazorApp1.Services
 {
     public class ExcelService
     {
-        private readonly CultureInfo _atCulture = new("de-AT");
+        private readonly CultureInfo _atCulture = new("de-AT")
+
+        public List<MenueEintrag> LeseMenue(byte[] menueBytes)
+        {
+            var liste = new List<MenueEintrag>();
+            using var ms = new MemoryStream(menueBytes);
+            using var workbook = new XLWorkbook(ms);
+
+            var sheet = workbook.TryGetWorksheet("Menue", out var s) ? s : workbook.Worksheet(1);
+            int letzteZeile = sheet.LastRowUsed()?.RowNumber() ?? 1;
+
+            for (int r = 2; r <= letzteZeile; r++)
+            {
+                string id = sheet.Cell(r, 1).GetString().Trim();
+                string name = sheet.Cell(r, 2).GetString().Trim();
+                string basis = sheet.Cell(r, 3).GetString().Trim();
+                string unter = sheet.Cell(r, 4).GetString().Trim();
+                string datei = sheet.Cell(r, 5).GetString().Trim();
+                string blatt = sheet.Cell(r, 6).GetString().Trim();
+                string status = sheet.Cell(r, 7).GetString().Trim();
+
+                if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(name)) continue;
+                if (!string.IsNullOrEmpty(status) && !status.Equals("Aktiv", StringComparison.OrdinalIgnoreCase)) continue;
+
+                liste.Add(new MenueEintrag
+                {
+                    MenueId = id,
+                    Programmname = name,
+                    Basisverzeichnis = basis,
+                    UnterordnerSchema = unter,
+                    DateinameSchema = datei,
+                    Zielblatt = string.IsNullOrEmpty(blatt) ? "Erfassung" : blatt,
+                    Status = status
+                });
+            }
+
+            return liste;
+        }
 
         public ExcelSteuerungDaten LeseSteuerung(XLWorkbook workbook)
         {
