@@ -67,7 +67,7 @@ namespace BlazorApp1.Services
                 if (files.GetArrayLength() == 0)
                     return (null, $"Ordner '{ordnerName}' im Pfad '{bereinigt}' wurde nicht gefunden.");
 
-                aktuelleParentId = files.GetProperty("id").GetString() ?? "root";
+                aktuelleParentId = files[0].GetProperty("id").GetString() ?? "root";
             }
 
             return (aktuelleParentId, null);
@@ -98,7 +98,7 @@ namespace BlazorApp1.Services
                 if (files.GetArrayLength() == 0)
                     return (null, exakterDateiname, null, $"Datei '{exakterDateiname}' wurde in '{BereinigePfad(ordnerPfad)}' nicht gefunden.");
 
-                string? fileId = files.GetProperty("id").GetString();
+                string? fileId = files[0].GetProperty("id").GetString();
                 string fileName = files.GetProperty("name").GetString() ?? exakterDateiname;
 
                 return await LadeDateiByIdAsync(token, fileId!, fileName);
