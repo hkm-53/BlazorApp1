@@ -233,6 +233,8 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
             .Replace("{YYYYMM}", jetzt.ToString("yyyyMM"));
     }
 
+    private byte[]? aktuelleParamBytes;
+
     private async Task StarteMenueEintrag(MenueEintrag eintrag)
     {
         if (string.IsNullOrEmpty(googleToken)) return;
@@ -242,6 +244,28 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
         alleZeilen.Clear();
         felder.Clear();
         zeigeDriveBrowser = false;
+        aktuelleParamBytes = null;
+
+        // 1. Falls ParamVerzeichnis angegeben ist -> SysParam_...xlsx laden
+        if (!string.IsNullOrWhiteSpace(eintrag.ParamVerzeichnis))
+        {
+            string bereinigtParam = DriveService.BereinigePfad(eintrag.ParamVerzeichnis);
+            int letzterSlash = bereinigtParam.LastIndexOf('/');
+            if (letzterSlash > 0)
+            {
+                string paramOrdner = bereinigtParam.Substring(0, letzterSlash);
+                string paramDatei = bereinigtParam.Substring(letzterSlash + 1);
+
+                statusText = $"Lade Steuerung ({paramDatei})...";
+                var paramRes = await DriveService.LadeDateiInOrdnerAsync(googleToken, paramOrdner, paramDatei);
+                if (paramRes.Bytes == null)
+                {
+                    statusText = paramRes.Fehler ?? $"Steuerungsdatei {paramDatei} nicht gefunden.";
+                    return;
+                }
+                aktuelleParamBytes = paramRes.Bytes;
+            }
+        }
 
         string zielOrdner = DriveService.BereinigePfad(eintrag.Basisverzeichnis);
 
@@ -271,19 +295,47 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
         string dateiname = ErsetzePlatzhalter(eintrag.DateinameSchema);
 
         statusText = $"Lade {dateiname} aus {zielOrdner}...";
-
         var res = await DriveService.LadeDateiInOrdnerAsync(googleToken, zielOrdner, dateiname);
+
         if (res.Bytes == null)
         {
             statusText = res.Fehler ?? "Datei konnte nicht geladen werden.";
             return;
         }
+
         aktuelleDriveDateiId = res.DateiId;
         geladenerDateiName = res.DateiName;
         originalDateiBytes = res.Bytes;
-        VerarbeiteExcelBytes(originalDateiBytes, eintrag.Zielblatt);
+
+        VerarbeiteExcelBytes(originalDateiBytes, eintrag.Zielblatt, aktuelleParamBytes);
         statusText = $"Geladen: {geladenerDateiName} (Zeile {aktuelleZeile})";
     }
+
+    private void VerarbeiteExcelBytes(byte[] daten, string zielBlatt, byte[]? paramBytes = null)
+    {
+        // Steuerung entweder aus SysParam_...xlsx oder direkt aus der Arbeitsmappe lesen
+        if (paramBytes != null)
+        {
+            using var pMs = new MemoryStream(paramBytes);
+            using var pWb = new XLWorkbook(pMs);
+            steuerung = ExcelSvc.LeseSteuerung(pWb);
+        }
+        else
+        {
+            using var dMs = new MemoryStream(daten);
+            using var dWb = new XLWorkbook(dMs);
+            steuerung = ExcelSvc.LeseSteuerung(dWb);
+        }
+
+        using var ms = new MemoryStream(daten);
+        using var workbook = new XLWorkbook(ms);
+        var sheet = ExcelSvc.GetArbeitsblatt(workbook, zielBlatt);
+        aktuellesBlattName = sheet.Name;
+
+        alleZeilen = ExcelSvc.LeseZeilenListe(sheet, steuerung, out aktuelleZeile);
+        felder = ExcelSvc.LeseZeilenFelder(sheet, aktuelleZeile, steuerung);
+    }
+
     private async Task LadeBrowserInhalt(string ordnerId)
     {
         if (string.IsNullOrEmpty(googleToken)) return;
@@ -291,9 +343,11 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
         browserEintraege = res.Eintraege;
         if (res.Fehler != null) statusText = res.Fehler;
     }
+
     private async Task BrowserEintragWaehlen(DriveEintrag item)
     {
         if (string.IsNullOrEmpty(googleToken)) return;
+
         if (item.IstOrdner)
         {
             browserVerlauf.Add((item.Id, item.Name));
@@ -309,14 +363,18 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
                 statusText = res.Fehler ?? "Fehler beim Laden.";
                 return;
             }
+
             zeigeDriveBrowser = false;
             aktuelleDriveDateiId = res.DateiId;
             geladenerDateiName = res.DateiName;
             originalDateiBytes = res.Bytes;
+
             VerarbeiteExcelBytes(originalDateiBytes, "Erfassung");
             statusText = $"Geladen: {geladenerDateiName} (Blatt: {aktuellesBlattName}, Zeile {aktuelleZeile})";
         }
     }
+
+
     private async Task BrowserEbeneZurueck()
     {
         if (browserVerlauf.Count <= 1) return;

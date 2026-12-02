@@ -44,6 +44,12 @@
         public List<KombiEintrag> Kombifelder { get; set; } = new();
         public List<FeldDefinition> FeldDefinitionen { get; set; } = new();
 
+        public int GetUeberschriftDs(string blatt) =>
+            BlattParameter.TryGetValue($"{blatt}|Überschrift_Ds", out var v) && int.TryParse(v, out int z) ? z : 1;
+
+        public int GetUebertragsDs(string blatt) =>
+            BlattParameter.TryGetValue($"{blatt}|Übertrags_Ds", out var v) && int.TryParse(v, out int z) ? z : 0;
+
         public int GetErsterDs(string blatt) =>
             BlattParameter.TryGetValue($"{blatt}|Erster_Ds", out var v) && int.TryParse(v, out int z) ? z : 3;
 
@@ -53,10 +59,12 @@
         public int GetSummenzeile(string blatt) =>
             BlattParameter.TryGetValue($"{blatt}|Summenzeile", out var v) && int.TryParse(v, out int z) ? z : 0;
     }
+
     public class MenueEintrag
     {
         public string MenueId { get; set; } = "";
         public string Programmname { get; set; } = "";
+        public string ParamVerzeichnis { get; set; } = "";
         public string Basisverzeichnis { get; set; } = "";
         public string UnterordnerSchema { get; set; } = "";
         public string DateinameSchema { get; set; } = "";
@@ -68,6 +76,7 @@
             UnterordnerSchema.Contains("Auswahl", StringComparison.OrdinalIgnoreCase) ||
             DateinameSchema.Contains("Auswahl", StringComparison.OrdinalIgnoreCase);
     }
+
 
     public class DriveEintrag
     {

@@ -21,11 +21,12 @@ namespace BlazorApp1.Services
             {
                 string id = sheet.Cell(r, 1).GetString().Trim();
                 string name = sheet.Cell(r, 2).GetString().Trim();
-                string basis = sheet.Cell(r, 3).GetString().Trim();
-                string unter = sheet.Cell(r, 4).GetString().Trim();
-                string datei = sheet.Cell(r, 5).GetString().Trim();
-                string blatt = sheet.Cell(r, 6).GetString().Trim();
-                string status = sheet.Cell(r, 7).GetString().Trim();
+                string paramPfad = sheet.Cell(r, 3).GetString().Trim();
+                string basis = sheet.Cell(r, 4).GetString().Trim();
+                string unter = sheet.Cell(r, 5).GetString().Trim();
+                string datei = sheet.Cell(r, 6).GetString().Trim();
+                string blatt = sheet.Cell(r, 7).GetString().Trim();
+                string status = sheet.Cell(r, 8).GetString().Trim();
 
                 if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(name)) continue;
                 if (!string.IsNullOrEmpty(status) && !status.Equals("Aktiv", StringComparison.OrdinalIgnoreCase)) continue;
@@ -34,6 +35,7 @@ namespace BlazorApp1.Services
                 {
                     MenueId = id,
                     Programmname = name,
+                    ParamVerzeichnis = paramPfad,
                     Basisverzeichnis = basis,
                     UnterordnerSchema = unter,
                     DateinameSchema = datei,
@@ -44,6 +46,7 @@ namespace BlazorApp1.Services
 
             return liste;
         }
+
 
         public ExcelSteuerungDaten LeseSteuerung(XLWorkbook workbook)
         {
@@ -155,6 +158,7 @@ namespace BlazorApp1.Services
                 string zeitText = sheet.Cell(row, 2).GetFormattedString();
                 string anzeige = $"{datumText} {zeitText}".Trim();
                 if (string.IsNullOrEmpty(anzeige)) anzeige = "(Leer)";
+                if (string.IsNullOrWhiteSpace(datumText)) continue;     //Datum ohne Ihalt überspringen
 
                 liste.Add(new ZeilenInfo { ZeilenNummer = row, AnzeigeText = anzeige });
 
@@ -168,11 +172,12 @@ namespace BlazorApp1.Services
         public List<FeldItem> LeseZeilenFelder(IXLWorksheet sheet, int zeile, ExcelSteuerungDaten steuerung)
         {
             var felder = new List<FeldItem>();
-            int letzteSpalte = sheet.Row(1).LastCellUsed()?.Address.ColumnNumber ?? 0;
+            int kopfZeile = steuerung.GetUeberschriftDs(sheet.Name);
+            int letzteSpalte = sheet.Row(kopfZeile).LastCellUsed()?.Address.ColumnNumber ?? 0;
 
             for (int col = 1; col <= letzteSpalte; col++)
             {
-                string spaltenName = sheet.Cell(1, col).GetString().Trim();
+                string spaltenName = sheet.Cell(kopfZeile, col).GetString().Trim();
                 if (string.IsNullOrEmpty(spaltenName)) continue;
 
                 var def = steuerung.FeldDefinitionen.FirstOrDefault(f =>
@@ -183,28 +188,51 @@ namespace BlazorApp1.Services
                 if (typ.Equals("Ausblenden", StringComparison.OrdinalIgnoreCase)) continue;
 
                 var zelle = sheet.Cell(zeile, col);
-                bool istFormel = zelle.HasFormula || typ.StartsWith("Formel", StringComparison.OrdinalIgnoreCase);
+                bool istDatum = spaltenName.Equals("Datum", StringComparison.OrdinalIgnoreCase) ||
+                                typ.StartsWith("Datum", StringComparison.OrdinalIgnoreCase);
+                bool istZeit = spaltenName.Equals("Zeit", StringComparison.OrdinalIgnoreCase) ||
+                               typ.StartsWith("Zeit", StringComparison.OrdinalIgnoreCase);
 
-                // Typ automatisch erkennen, falls in SYS_Felder nichts steht
-                if (def == null)
-                {
-                    if (spaltenName.Equals("Datum", StringComparison.OrdinalIgnoreCase)) typ = "DatumAusw";
-                    else if (spaltenName.Equals("Zeit", StringComparison.OrdinalIgnoreCase)) typ = "ZeitAusw";
-                    else if (zelle.DataType == XLDataType.Number) typ = "Zahl";
-                }
+                bool istFormel = zelle.HasFormula ||
+                                 typ.StartsWith("Formel", StringComparison.OrdinalIgnoreCase) ||
+                                 istDatum; // Datum darf nicht verändert werden!
+
+                if (def == null && !istDatum && !istZeit && zelle.DataType == XLDataType.Number)
+                    typ = "Zahl";
+
+                if (istZeit && !istFormel)
+                    typ = "ZeitAusw";
 
                 bool istProzent = zelle.Style.NumberFormat.Format.Contains("%");
                 string wert;
 
-                if (istFormel)
+                if (istDatum)
                 {
-                    wert = zelle.GetFormattedString();
+                    wert = zelle.DataType == XLDataType.DateTime
+                        ? zelle.GetDateTime().ToString("dd.MM.yyyy")
+                        : zelle.GetFormattedString();
                 }
-                else if (zelle.DataType == XLDataType.DateTime && typ == "DatumAusw")
+                else if (istZeit)
                 {
-                    wert = zelle.GetDateTime().ToString("yyyy-MM-dd");
+                    if (zelle.IsEmpty())
+                    {
+                        wert = DateTime.Now.ToString("HH:mm");
+                    }
+                    else if (zelle.DataType == XLDataType.DateTime)
+                    {
+                        wert = zelle.GetDateTime().ToString("HH:mm");
+                    }
+                    else if (zelle.DataType == XLDataType.TimeSpan)
+                    {
+                        wert = zelle.GetTimeSpan().ToString(@"hh\:mm");
+                    }
+                    else
+                    {
+                        string rohZeit = zelle.GetFormattedString().Trim();
+                        wert = TimeSpan.TryParse(rohZeit, out var ts) ? ts.ToString(@"hh\:mm") : rohZeit;
+                    }
                 }
-                else if (typ == "ZeitAusw" && (zelle.DataType == XLDataType.DateTime || zelle.DataType == XLDataType.TimeSpan))
+                else if (istFormel)
                 {
                     wert = zelle.GetFormattedString();
                 }
@@ -243,6 +271,7 @@ namespace BlazorApp1.Services
 
             return felder;
         }
+
 
         public byte[] SchreibeZeile(byte[] originalBytes, string blattName, int zeile, List<FeldItem> felder, ExcelSteuerungDaten steuerung)
         {
