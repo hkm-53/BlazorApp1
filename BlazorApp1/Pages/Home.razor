@@ -10,7 +10,7 @@
 <!-- ABGEGRENZTER KOPFTEIL -->
 <div class="p-3 mb-4 border rounded-3 shadow-sm" style="background-color: #eef3f8; border-color: #c5d3e0 !important;">
     <div class="d-flex justify-content-between align-items-center mb-2">
-        <h4 class="mb-0 text-primary fw-bold">@aktuelleUeberschrift</h4>
+        <h4 class="mb-0 text-primary fw-bold text-truncate">@aktuelleUeberschrift</h4>
         <div class="d-flex gap-2">
             @if (alleZeilen.Count > 0)
             {
@@ -56,13 +56,13 @@
 
         <!-- DATENSATZ / TAG AUSWÄHLEN -->
         <div class="row align-items-center">
-            <label class="col-4 col-form-label fw-bold small">Datensatz (Z. @aktuelleZeile):</label>
+            <label class="col-4 col-form-label fw-bold small">Datensatz:</label>
             <div class="col-8">
                 <select class="form-select form-select-sm" @onchange="ZeileWechseln">
                     @foreach (var zeile in alleZeilen)
                     {
                         <option value="@zeile.ZeilenNummer" selected="@(zeile.ZeilenNummer == aktuelleZeile)">
-                            Z. @zeile.ZeilenNummer: @zeile.AnzeigeText
+                            @zeile.AnzeigeText
                         </option>
                     }
                 </select>
