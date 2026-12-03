@@ -7,13 +7,67 @@
 @inject GoogleDriveService DriveService
 @inject ExcelService ExcelSvc
 
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h4 class="mb-0">@aktuelleUeberschrift</h4>
-    @if (menueListe.Count > 0 && (alleZeilen.Count > 0 || zeigeDriveBrowser))
+<!-- ABGEGRENZTER KOPFTEIL -->
+<div class="p-3 mb-4 border rounded-3 shadow-sm" style="background-color: #eef3f8; border-color: #c5d3e0 !important;">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h4 class="mb-0 text-primary fw-bold">@aktuelleUeberschrift</h4>
+        <div class="d-flex gap-2">
+            @if (alleZeilen.Count > 0)
+            {
+                <button class="btn btn-sm @(istQuerformat ? "btn-dark" : "btn-outline-dark")" @onclick="() => istQuerformat = !istQuerformat">
+                    @(istQuerformat ? "📱 Hochformat" : "📱 Querformat")
+                </button>
+            }
+            @if (menueListe.Count > 0 && (alleZeilen.Count > 0 || zeigeDriveBrowser))
+            {
+                <button class="btn btn-outline-secondary btn-sm" @onclick="ZurueckZumMenue">
+                    ← Menü
+                </button>
+            }
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(statusText))
     {
-        <button class="btn btn-outline-secondary btn-sm" @onclick="ZurueckZumMenue">
-            ← Menü
-        </button>
+        <div class="alert @(statusText.StartsWith("ERFOLG") ? "alert-success" : "alert-info") py-2 px-3 mb-2 small" style="word-break: break-all;">
+            @statusText
+        </div>
+    }
+
+    @if (alleZeilen.Count > 0)
+    {
+        <hr class="my-2" />
+
+        <!-- SEITEN- / BLATTAUSWAHL (wenn mehrere Blätter vorhanden sind) -->
+        @if (verfuegbareBlaetter.Count > 1)
+        {
+            <div class="row align-items-center mb-2">
+                <label class="col-4 col-form-label fw-bold small">Seite / Blatt:</label>
+                <div class="col-8">
+                    <select class="form-select form-select-sm" value="@aktuellesBlattName" @onchange="BlattWechseln">
+                        @foreach (var blatt in verfuegbareBlaetter)
+                        {
+                            <option value="@blatt">@blatt</option>
+                        }
+                    </select>
+                </div>
+            </div>
+        }
+
+        <!-- DATENSATZ / TAG AUSWÄHLEN -->
+        <div class="row align-items-center">
+            <label class="col-4 col-form-label fw-bold small">Datensatz (Z. @aktuelleZeile):</label>
+            <div class="col-8">
+                <select class="form-select form-select-sm" @onchange="ZeileWechseln">
+                    @foreach (var zeile in alleZeilen)
+                    {
+                        <option value="@zeile.ZeilenNummer" selected="@(zeile.ZeilenNummer == aktuelleZeile)">
+                            Z. @zeile.ZeilenNummer: @zeile.AnzeigeText
+                        </option>
+                    }
+                </select>
+            </div>
+        </div>
     }
 </div>
 
@@ -59,11 +113,6 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
     </div>
 }
 
-@if (!string.IsNullOrEmpty(statusText))
-{
-    <div class="alert alert-info" style="word-break: break-all;">@statusText</div>
-}
-
 @if (alleZeilen.Count == 0 && !zeigeDriveBrowser)
 {
     <div class="mt-4">
@@ -72,74 +121,84 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
     </div>
 }
 
+<!-- DATENEINGABE / ANZEIGE -->
 @if (alleZeilen.Count > 0)
 {
-    <div class="mb-3 p-2 bg-light border rounded">
-        <label class="form-label fw-bold">Datensatz / Tag auswählen (Zeile @aktuelleZeile):</label>
-        <select class="form-select" @onchange="ZeileWechseln">
-            @foreach (var zeile in alleZeilen)
-            {
-                <option value="@zeile.ZeilenNummer" selected="@(zeile.ZeilenNummer == aktuelleZeile)">
-                    Zeile @zeile.ZeilenNummer: @zeile.AnzeigeText
-                </option>
-            }
-        </select>
-    </div>
+    <div style="@(istQuerformat ? "overflow-x: auto; min-width: 720px; background: #fff; padding: 10px; border: 1px solid #dee2e6; border-radius: 8px;" : "")">
+        @for (int i = 0; i < felder.Count; i++)
+        {
+            var index = i;
+            var feld = felder[index];
 
-    @for (int i = 0; i < felder.Count; i++)
-    {
-        var index = i;
-        var feld = felder[index];
-
-        <div class="mb-3">
-            <label class="form-label fw-bold">
-                @feld.AnzeigeLabel
-                @if (feld.IstFormel)
-                {
-                    <span class="badge bg-secondary ms-2">Formel</span>
-                }
-            </label>
-
-            @if (feld.IstFormel)
+            @if (feld.Typ.Equals("Memo", StringComparison.OrdinalIgnoreCase))
             {
-                <input type="text" class="form-control bg-light text-muted" value="@feld.Wert" readonly />
-            }
-            else if (feld.Typ.Equals("Kombifeld", StringComparison.OrdinalIgnoreCase))
-            {
-                <select class="form-select" @bind="felder[index].Wert">
-                    <option value="">-- Bitte wählen --</option>
-                    @foreach (var opt in feld.KombiOptionen)
-                    {
-                        <option value="@opt.Wert">@opt.AnzeigeText</option>
-                    }
-                </select>
-            }
-            else if (feld.Typ.Equals("DatumAusw", StringComparison.OrdinalIgnoreCase))
-            {
-                <input type="date" class="form-control" value="@feld.Wert"
-                       @onchange="@(e => felder[index].Wert = e.Value?.ToString() ?? "")" />
-            }
-            else if (feld.Typ.Equals("ZeitAusw", StringComparison.OrdinalIgnoreCase))
-            {
-                <input type="time" class="form-control" value="@feld.Wert"
-                       @onchange="@(e => felder[index].Wert = e.Value?.ToString() ?? "")" />
-            }
-            else if (feld.Typ.Equals("Memo", StringComparison.OrdinalIgnoreCase))
-            {
-                <textarea class="form-control" rows="3" @bind="felder[index].Wert"></textarea>
+                <div class="mb-3">
+                    <label class="form-label fw-bold mb-1">@feld.AnzeigeLabel</label>
+                    <textarea class="form-control" rows="3" @bind="felder[index].Wert"></textarea>
+                </div>
             }
             else
             {
-                <input type="text" class="form-control" @bind="felder[index].Wert" />
-            }
-        </div>
-    }
+                <!-- BEZEICHNUNG UND FELD IN EINER ZEILE -->
+                <div class="row align-items-center mb-2 py-1 border-bottom">
+                    <label class="col-5 col-form-label fw-semibold small text-truncate" title="@feld.AnzeigeLabel">
+                        @feld.AnzeigeLabel
+                        @if (feld.IstFormel)
+                        {
+                            <span class="badge bg-secondary ms-1" style="font-size: 0.65rem;">F</span>
+                        }
+                    </label>
 
-    <button class="btn btn-primary btn-lg w-100 mb-5" @onclick="Speichern">
-        @(string.IsNullOrEmpty(aktuelleDriveDateiId)
-            ? $"Lokal speichern ({GeneriereZielDateiname()})"
-            : $"In Google Drive speichern ({geladenerDateiName})")
-    </button>
+                    <div class="col-7">
+                        @if (feld.IstFormel)
+                        {
+                            <input type="text" class="form-control form-control-sm bg-light text-muted text-end" value="@feld.Wert" readonly />
+                        }
+                        else if (feld.Typ.Equals("Kombifeld", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <select class="form-select form-select-sm" @bind="felder[index].Wert">
+                                <option value="">-- wählen --</option>
+                                @foreach (var opt in feld.KombiOptionen)
+                                {
+                                    <option value="@opt.Wert">@opt.AnzeigeText</option>
+                                }
+                            </select>
+                        }
+                        else if (feld.Typ.Equals("DatumAusw", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <input type="date" class="form-control form-control-sm" value="@feld.Wert"
+                                   @onchange="@(e => felder[index].Wert = e.Value?.ToString() ?? "")" />
+                        }
+                        else if (feld.Typ.Equals("ZeitAusw", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <input type="time" class="form-control form-control-sm" value="@feld.Wert"
+                                   @onchange="@(e => felder[index].Wert = e.Value?.ToString() ?? "")" />
+                        }
+                        else
+                        {
+                            <input type="text" class="form-control form-control-sm text-end" @bind="felder[index].Wert" />
+                        }
+                    </div>
+                </div>
+            }
+        }
+    </div>
+
+    <!-- SPEICHERN-BUTTON & SOFORTIGE ERFOLGSANZEIGE DIREKT DARUNTER -->
+    <div class="mt-4 mb-5">
+        <button class="btn btn-primary btn-lg w-100" @onclick="Speichern">
+            @(string.IsNullOrEmpty(aktuelleDriveDateiId)
+                ? $"Lokal speichern ({GeneriereZielDateiname()})"
+                : $"In Google Drive speichern ({geladenerDateiName})")
+        </button>
+
+        @if (!string.IsNullOrEmpty(speicherErgebnisText))
+        {
+            <div class="alert @(speicherErgebnisOk ? "alert-success" : "alert-danger") mt-2 fw-bold text-center">
+                @speicherErgebnisText
+            </div>
+        }
+    </div>
 }
 
 @code {
@@ -148,19 +207,24 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
 
     private string aktuelleUeberschrift = "Handy-Erfassung";
     private string statusText = "";
+    private string speicherErgebnisText = "";
+    private bool speicherErgebnisOk = false;
+    private bool istQuerformat = false;
+
     private string? googleToken = null;
     private string? aktuelleDriveDateiId = null;
     private string geladenerDateiName = "";
     private string aktuellesBlattName = "Erfassung";
+    private List<string> verfuegbareBlaetter = new();
 
     private List<MenueEintrag> menueListe = new();
     private byte[]? originalDateiBytes;
+    private byte[]? aktuelleParamBytes;
     private ExcelSteuerungDaten steuerung = new();
     private List<ZeilenInfo> alleZeilen = new();
     private List<FeldItem> felder = new();
     private int aktuelleZeile = 3;
 
-    // Drive-Browser für Menüpunkt 4
     private bool zeigeDriveBrowser = false;
     private string aktuellerBrowserPfad = "";
     private List<(string Id, string Name)> browserVerlauf = new();
@@ -187,31 +251,24 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
                 else if (part.StartsWith("state=") && string.IsNullOrEmpty(StartMenueId))
                     StartMenueId = Uri.UnescapeDataString(part.Substring("state=".Length));
             }
-
             if (!string.IsNullOrEmpty(googleToken))
             {
                 await LadeMenueSteuerung();
             }
         }
     }
-
     private async Task LadeMenueSteuerung()
     {
         if (string.IsNullOrEmpty(googleToken)) return;
-
         statusText = "Lade Programm-Menü (SYS_Menue.xlsx)...";
         var res = await DriveService.LadeDateiInOrdnerAsync(googleToken, "HANDY_ERFASSUNG/PROGRAMME", "SYS_Menue.xlsx");
-
         if (res.Bytes == null)
         {
             statusText = res.Fehler ?? "SYS_Menue.xlsx konnte nicht geladen werden.";
             return;
         }
-
         menueListe = ExcelSvc.LeseMenue(res.Bytes);
         statusText = "";
-
-        // Falls URL-Parameter ?id=... übergeben wurde, sofort starten
         if (!string.IsNullOrEmpty(StartMenueId))
         {
             var direktWahl = menueListe.FirstOrDefault(m => m.MenueId.Equals(StartMenueId, StringComparison.OrdinalIgnoreCase));
@@ -221,32 +278,27 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
             }
         }
     }
-
     private string ErsetzePlatzhalter(string vorlage)
     {
         var jetzt = DateTime.Now;
         return (vorlage ?? "")
-            .Replace("{YYYY}", jetzt.ToString("yyyy"))
-            .Replace("{YY}", jetzt.ToString("yy"))
-            .Replace("{MM}", jetzt.ToString("MM"))
-            .Replace("{YYMM}", jetzt.ToString("yyMM"))
-            .Replace("{YYYYMM}", jetzt.ToString("yyyyMM"));
+        .Replace("{YYYY}", jetzt.ToString("yyyy"))
+        .Replace("{YY}", jetzt.ToString("yy"))
+        .Replace("{MM}", jetzt.ToString("MM"))
+        .Replace("{YYMM}", jetzt.ToString("yyMM"))
+        .Replace("{YYYYMM}", jetzt.ToString("yyyyMM"));
     }
-
-    private byte[]? aktuelleParamBytes;
-
     private async Task StarteMenueEintrag(MenueEintrag eintrag)
     {
         if (string.IsNullOrEmpty(googleToken)) return;
-
         aktuelleUeberschrift = eintrag.Programmname;
         aktuellesBlattName = eintrag.Zielblatt;
         alleZeilen.Clear();
         felder.Clear();
+        verfuegbareBlaetter.Clear();
+        speicherErgebnisText = "";
         zeigeDriveBrowser = false;
         aktuelleParamBytes = null;
-
-        // 1. Falls ParamVerzeichnis angegeben ist -> SysParam_...xlsx laden
         if (!string.IsNullOrWhiteSpace(eintrag.ParamVerzeichnis))
         {
             string bereinigtParam = DriveService.BereinigePfad(eintrag.ParamVerzeichnis);
@@ -255,7 +307,6 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
             {
                 string paramOrdner = bereinigtParam.Substring(0, letzterSlash);
                 string paramDatei = bereinigtParam.Substring(letzterSlash + 1);
-
                 statusText = $"Lade Steuerung ({paramDatei})...";
                 var paramRes = await DriveService.LadeDateiInOrdnerAsync(googleToken, paramOrdner, paramDatei);
                 if (paramRes.Bytes == null)
@@ -266,9 +317,7 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
                 aktuelleParamBytes = paramRes.Bytes;
             }
         }
-
         string zielOrdner = DriveService.BereinigePfad(eintrag.Basisverzeichnis);
-
         if (eintrag.IstFreieAuswahl)
         {
             statusText = "Öffne Ordnerauswahl...";
@@ -278,7 +327,6 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
                 statusText = ordnerRes.Fehler ?? "Basisordner nicht gefunden.";
                 return;
             }
-
             browserVerlauf.Clear();
             browserVerlauf.Add((ordnerRes.OrdnerId, zielOrdner));
             aktuellerBrowserPfad = zielOrdner;
@@ -287,55 +335,23 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
             statusText = "";
             return;
         }
-
         string unterordner = ErsetzePlatzhalter(eintrag.UnterordnerSchema).Trim('/');
         if (!string.IsNullOrEmpty(unterordner))
             zielOrdner = $"{zielOrdner}/{unterordner}";
-
         string dateiname = ErsetzePlatzhalter(eintrag.DateinameSchema);
-
         statusText = $"Lade {dateiname} aus {zielOrdner}...";
         var res = await DriveService.LadeDateiInOrdnerAsync(googleToken, zielOrdner, dateiname);
-
         if (res.Bytes == null)
         {
             statusText = res.Fehler ?? "Datei konnte nicht geladen werden.";
             return;
         }
-
         aktuelleDriveDateiId = res.DateiId;
         geladenerDateiName = res.DateiName;
         originalDateiBytes = res.Bytes;
-
         VerarbeiteExcelBytes(originalDateiBytes, eintrag.Zielblatt, aktuelleParamBytes);
-        statusText = $"Geladen: {geladenerDateiName} (Zeile {aktuelleZeile})";
+        statusText = $"Geladen: {geladenerDateiName}";
     }
-
-    private void VerarbeiteExcelBytes(byte[] daten, string zielBlatt, byte[]? paramBytes = null)
-    {
-        // Steuerung entweder aus SysParam_...xlsx oder direkt aus der Arbeitsmappe lesen
-        if (paramBytes != null)
-        {
-            using var pMs = new MemoryStream(paramBytes);
-            using var pWb = new XLWorkbook(pMs);
-            steuerung = ExcelSvc.LeseSteuerung(pWb);
-        }
-        else
-        {
-            using var dMs = new MemoryStream(daten);
-            using var dWb = new XLWorkbook(dMs);
-            steuerung = ExcelSvc.LeseSteuerung(dWb);
-        }
-
-        using var ms = new MemoryStream(daten);
-        using var workbook = new XLWorkbook(ms);
-        var sheet = ExcelSvc.GetArbeitsblatt(workbook, zielBlatt);
-        aktuellesBlattName = sheet.Name;
-
-        alleZeilen = ExcelSvc.LeseZeilenListe(sheet, steuerung, out aktuelleZeile);
-        felder = ExcelSvc.LeseZeilenFelder(sheet, aktuelleZeile, steuerung);
-    }
-
     private async Task LadeBrowserInhalt(string ordnerId)
     {
         if (string.IsNullOrEmpty(googleToken)) return;
@@ -343,11 +359,9 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
         browserEintraege = res.Eintraege;
         if (res.Fehler != null) statusText = res.Fehler;
     }
-
     private async Task BrowserEintragWaehlen(DriveEintrag item)
     {
         if (string.IsNullOrEmpty(googleToken)) return;
-
         if (item.IstOrdner)
         {
             browserVerlauf.Add((item.Id, item.Name));
@@ -363,18 +377,14 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
                 statusText = res.Fehler ?? "Fehler beim Laden.";
                 return;
             }
-
             zeigeDriveBrowser = false;
             aktuelleDriveDateiId = res.DateiId;
             geladenerDateiName = res.DateiName;
             originalDateiBytes = res.Bytes;
-
             VerarbeiteExcelBytes(originalDateiBytes, "Erfassung");
-            statusText = $"Geladen: {geladenerDateiName} (Blatt: {aktuellesBlattName}, Zeile {aktuelleZeile})";
+            statusText = $"Geladen: {geladenerDateiName}";
         }
     }
-
-
     private async Task BrowserEbeneZurueck()
     {
         if (browserVerlauf.Count <= 1) return;
@@ -387,8 +397,11 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
     {
         alleZeilen.Clear();
         felder.Clear();
+        verfuegbareBlaetter.Clear();
+        speicherErgebnisText = "";
         zeigeDriveBrowser = false;
         aktuelleDriveDateiId = null;
+        istQuerformat = false;
         aktuelleUeberschrift = "Handy-Erfassung";
         statusText = "";
     }
@@ -401,19 +414,44 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
         originalDateiBytes = ms.ToArray();
         VerarbeiteExcelBytes(originalDateiBytes, "Erfassung");
     }
-    private void VerarbeiteExcelBytes(byte[] daten, string zielBlatt)
+    private void VerarbeiteExcelBytes(byte[] daten, string zielBlatt, byte[]? paramBytes = null)
     {
+        if (paramBytes != null)
+        {
+            using var pMs = new MemoryStream(paramBytes);
+            using var pWb = new XLWorkbook(pMs);
+            steuerung = ExcelSvc.LeseSteuerung(pWb);
+        }
+        else
+        {
+            using var dMs = new MemoryStream(daten);
+            using var dWb = new XLWorkbook(dMs);
+            steuerung = ExcelSvc.LeseSteuerung(dWb);
+        }
         using var ms = new MemoryStream(daten);
         using var workbook = new XLWorkbook(ms);
-        steuerung = ExcelSvc.LeseSteuerung(workbook);
+        verfuegbareBlaetter = ExcelSvc.GetSichtbareBlaetter(workbook);
         var sheet = ExcelSvc.GetArbeitsblatt(workbook, zielBlatt);
         aktuellesBlattName = sheet.Name;
+        alleZeilen = ExcelSvc.LeseZeilenListe(sheet, steuerung, out aktuelleZeile);
+        felder = ExcelSvc.LeseZeilenFelder(sheet, aktuelleZeile, steuerung);
+    }
+    private void BlattWechseln(ChangeEventArgs e)
+    {
+        string? neuesBlatt = e.Value?.ToString();
+        if (originalDateiBytes == null || string.IsNullOrEmpty(neuesBlatt)) return;
+        speicherErgebnisText = "";
+        aktuellesBlattName = neuesBlatt;
+        using var ms = new MemoryStream(originalDateiBytes);
+        using var workbook = new XLWorkbook(ms);
+        var sheet = ExcelSvc.GetArbeitsblatt(workbook, aktuellesBlattName);
         alleZeilen = ExcelSvc.LeseZeilenListe(sheet, steuerung, out aktuelleZeile);
         felder = ExcelSvc.LeseZeilenFelder(sheet, aktuelleZeile, steuerung);
     }
     private void ZeileWechseln(ChangeEventArgs e)
     {
         if (originalDateiBytes == null || !int.TryParse(e.Value?.ToString(), out int gewaehlteZeile)) return;
+        speicherErgebnisText = "";
         aktuelleZeile = gewaehlteZeile;
         using var ms = new MemoryStream(originalDateiBytes);
         using var workbook = new XLWorkbook(ms);
@@ -421,9 +459,11 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
         felder = ExcelSvc.LeseZeilenFelder(sheet, aktuelleZeile, steuerung);
     }
     private string GeneriereZielDateiname() => $"Erf_Energie_{DateTime.Now:yyMMdd}.xlsx";
+
     private async Task Speichern()
     {
         if (originalDateiBytes == null) return;
+        speicherErgebnisText = "";
         originalDateiBytes = ExcelSvc.SchreibeZeile(originalDateiBytes, aktuellesBlattName, aktuelleZeile, felder, steuerung);
         if (!string.IsNullOrEmpty(googleToken) && !string.IsNullOrEmpty(aktuelleDriveDateiId))
         {
@@ -431,10 +471,14 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
             var res = await DriveService.UeberschreibeDateiAsync(googleToken, aktuelleDriveDateiId, originalDateiBytes);
             if (res.Erfolg)
             {
-                statusText = $"ERFOLG! Zeile {aktuelleZeile} wurde sauber in {geladenerDateiName} auf Google Drive gespeichert.";
+                speicherErgebnisOk = true;
+                speicherErgebnisText = $"✓ Erfolgreich gespeichert ({aktuellesBlattName}, Zeile {aktuelleZeile} um {DateTime.Now:HH:mm:ss})";
+                statusText = $"ERFOLG! Zeile {aktuelleZeile} in {geladenerDateiName} gespeichert.";
                 return;
             }
-            statusText = $"Google Drive Fehler ({res.Fehler}) – starte lokalen Notfall-Download...";
+            speicherErgebnisOk = false;
+            speicherErgebnisText = $"Fehler beim Speichern: {res.Fehler} – Notfall-Download gestartet.";
+            statusText = speicherErgebnisText;
         }
         using var outStream = new MemoryStream(originalDateiBytes);
         using var streamRef = new DotNetStreamReference(outStream);

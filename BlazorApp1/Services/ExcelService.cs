@@ -134,6 +134,15 @@ namespace BlazorApp1.Services
             return workbook.Worksheets.First(w => !w.Name.StartsWith("SYS_", StringComparison.OrdinalIgnoreCase));
         }
 
+        public List<string> GetSichtbareBlaetter(XLWorkbook workbook)
+        {
+            return workbook.Worksheets
+                .Where(w => !w.Name.StartsWith("SYS_", StringComparison.OrdinalIgnoreCase))
+                .Select(w => w.Name)
+                .ToList();
+        }
+
+
         public List<ZeilenInfo> LeseZeilenListe(IXLWorksheet sheet, ExcelSteuerungDaten steuerung, out int standardZeile)
         {
             var liste = new List<ZeilenInfo>();
