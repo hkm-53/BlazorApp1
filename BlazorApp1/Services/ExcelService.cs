@@ -56,7 +56,6 @@ namespace BlazorApp1.Services
             if (workbook.TryGetWorksheet("SYS_Param", out var paramSheet))
             {
                 int letzteZeile = paramSheet.LastRowUsed()?.RowNumber() ?? 1;
-                string modus = "Global";
 
                 for (int r = 1; r <= letzteZeile; r++)
                 {
@@ -64,24 +63,27 @@ namespace BlazorApp1.Services
                     string c2 = paramSheet.Cell(r, 2).GetString().Trim();
                     string c3 = paramSheet.Cell(r, 3).GetString().Trim();
 
-                    if (c1.Equals("Parameter", StringComparison.OrdinalIgnoreCase)) { modus = "Global"; continue; }
-                    if (c1.Equals("Blatt", StringComparison.OrdinalIgnoreCase)) { modus = "Blatt"; continue; }
                     if (string.IsNullOrEmpty(c1) || string.IsNullOrEmpty(c2)) continue;
+                    if (c1.Equals("Parameter", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (c1.Equals("Blatt", StringComparison.OrdinalIgnoreCase)) continue;
 
-
-
-                    if (modus == "Blatt")
-                    {
-                        // Nur speichern, wenn Spalte C (Wert) nicht leer ist (z. B. bei leerem Übertrags_Ds)
-                        if (!string.IsNullOrEmpty(c3))
-                            steuerung.BlattParameter[$"{c1.Trim()}|{c2.Trim()}"] = c3.Trim();
-                    }
-                    else
+                    // Globaler Parameter (Spalte A = Name, Spalte B = Wert, Spalte C = Bemerkung)
+                    if (c1.Equals("Version_Excel", StringComparison.OrdinalIgnoreCase) ||
+                        c1.Equals("Version_Programm", StringComparison.OrdinalIgnoreCase) ||
+                        c1.Equals("Benutzer", StringComparison.OrdinalIgnoreCase) ||
+                        c1.Equals("Letzter_Zugriff", StringComparison.OrdinalIgnoreCase) ||
+                        c1.Equals("Sperre_Datei", StringComparison.OrdinalIgnoreCase))
                     {
                         steuerung.GlobalParameter[c1] = c2;
                     }
+                    else
+                    {
+                        // Blatt-Parameter (Spalte A = Blatt, Spalte B = Parameter, Spalte C = Wert)
+                        steuerung.BlattParameter[$"{c1}|{c2}"] = c3;
+                    }
                 }
             }
+
 
 
             // 2. SYS_Felder auslesen
@@ -156,13 +158,14 @@ namespace BlazorApp1.Services
         {
             var liste = new List<ZeilenInfo>();
             int ersterDs = steuerung.GetErsterDs(sheet.Name);
-            int uebertragsDs = steuerung.GetUebertragsDs(sheet.Name);
-            if (uebertragsDs > 0 && ersterDs <= uebertragsDs)
-                ersterDs = uebertragsDs + 1; // Übertragszeile niemals als Datensatz anzeigen!
-
-
             int letzterDs = steuerung.GetLetzterDs(sheet.Name);
-            if (letzterDs <= 0) letzterDs = sheet.LastRowUsed()?.RowNumber() ?? ersterDs;
+            int uebertragsDs = steuerung.GetUebertragsDs(sheet.Name);
+
+            if (uebertragsDs > 0 && ersterDs <= uebertragsDs)
+                ersterDs = uebertragsDs + 1;
+
+            if (letzterDs <= 0)
+                letzterDs = sheet.LastRowUsed()?.RowNumber() ?? ersterDs;
 
             string heuteText = DateTime.Now.ToString("dd.MM.yyyy");
             string heuteIso = DateTime.Now.ToString("yyyy-MM-dd");
@@ -175,13 +178,17 @@ namespace BlazorApp1.Services
                     ? zelle1.GetDateTime().ToString("dd.MM.yyyy")
                     : zelle1.GetString().Trim();
 
-                // Dummy-Zeilen wie 31.12.1899 am Monatsende überspringen
-                if (datumText.Contains("1899")) continue;
+                // Leere Zeilen, Dummy-Daten (1899) oder Summen-/Mittelwertzeilen überspringen
+                if (string.IsNullOrEmpty(datumText) ||
+                    datumText.Contains("1899") ||
+                    datumText.StartsWith("Mittelwert", StringComparison.OrdinalIgnoreCase) ||
+                    datumText.StartsWith("Summe", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
 
                 string zeitText = sheet.Cell(row, 2).GetFormattedString().Trim();
                 string anzeige = $"{datumText} {zeitText}".Trim();
-                if (string.IsNullOrEmpty(anzeige)) anzeige = "(Leer)";
-                if (string.IsNullOrWhiteSpace(datumText)) continue;     //Datum ohne Ihalt überspringen
 
                 liste.Add(new ZeilenInfo { ZeilenNummer = row, AnzeigeText = anzeige });
 
@@ -191,6 +198,7 @@ namespace BlazorApp1.Services
 
             return liste;
         }
+
 
         public List<FeldItem> LeseZeilenFelder(IXLWorksheet sheet, int zeile, ExcelSteuerungDaten steuerung)
         {
