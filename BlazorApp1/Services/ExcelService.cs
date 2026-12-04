@@ -68,11 +68,13 @@ namespace BlazorApp1.Services
                     if (c1.Equals("Blatt", StringComparison.OrdinalIgnoreCase)) { modus = "Blatt"; continue; }
                     if (string.IsNullOrEmpty(c1) || string.IsNullOrEmpty(c2)) continue;
 
+
+
                     if (modus == "Blatt")
                     {
                         // Nur speichern, wenn Spalte C (Wert) nicht leer ist (z. B. bei leerem Übertrags_Ds)
                         if (!string.IsNullOrEmpty(c3))
-                            steuerung.BlattParameter[$"{c1}|{c2}"] = c3;
+                            steuerung.BlattParameter[$"{c1.Trim()}|{c2.Trim()}"] = c3.Trim();
                     }
                     else
                     {
@@ -166,12 +168,12 @@ namespace BlazorApp1.Services
                 var zelle1 = sheet.Cell(row, 1);
                 string datumText = zelle1.DataType == XLDataType.DateTime
                     ? zelle1.GetDateTime().ToString("dd.MM.yyyy")
-                    : zelle1.GetString();
+                    : zelle1.GetString().Trim();
 
                 // Dummy-Zeilen wie 31.12.1899 am Monatsende überspringen
                 if (datumText.Contains("1899")) continue;
 
-                string zeitText = sheet.Cell(row, 2).GetFormattedString();
+                string zeitText = sheet.Cell(row, 2).GetFormattedString().Trim();
                 string anzeige = $"{datumText} {zeitText}".Trim();
                 if (string.IsNullOrEmpty(anzeige)) anzeige = "(Leer)";
                 if (string.IsNullOrWhiteSpace(datumText)) continue;     //Datum ohne Ihalt überspringen

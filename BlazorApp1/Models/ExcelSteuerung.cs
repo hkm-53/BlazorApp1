@@ -47,11 +47,26 @@
         public int GetUeberschriftDs(string blatt) =>
             BlattParameter.TryGetValue($"{blatt}|Überschrift_Ds", out var v) && int.TryParse(v, out int z) ? z : 1;
 
-        public int GetUebertragsDs(string blatt) =>
-            BlattParameter.TryGetValue($"{blatt}|Übertrags_Ds", out var v) && int.TryParse(v, out int z) ? z : 0;
 
-        public int GetErsterDs(string blatt) =>
-            BlattParameter.TryGetValue($"{blatt}|Erster_Ds", out var v) && int.TryParse(v, out int z) ? z : 3;
+        public int GetUebertragsDs(string blatt)
+        {
+            string key = $"{blatt.Trim()}|Übertrags_Ds";
+            if (!BlattParameter.TryGetValue(key, out var v) || string.IsNullOrWhiteSpace(v))
+                return -1; // Leer = Fehler, Parameter nicht erfasst
+            return int.TryParse(v.Trim(), out int z) ? z : -1;
+        }
+
+        public int GetErsterDs(string blatt)
+        {
+            string key = $"{blatt.Trim()}|Erster_Ds";
+            if (BlattParameter.TryGetValue(key, out var v) && int.TryParse(v.Trim(), out int z) && z > 0)
+                return z;
+            return 2; // Sicherer Standardwert Zeile 2
+        }
+
+
+
+
 
         public int GetLetzterDs(string blatt) =>
             BlattParameter.TryGetValue($"{blatt}|Letzter_Ds", out var v) && int.TryParse(v, out int z) ? z : 0;
