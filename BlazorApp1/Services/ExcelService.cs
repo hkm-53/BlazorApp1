@@ -68,12 +68,19 @@ namespace BlazorApp1.Services
                     if (c1.Equals("Blatt", StringComparison.OrdinalIgnoreCase)) { modus = "Blatt"; continue; }
                     if (string.IsNullOrEmpty(c1) || string.IsNullOrEmpty(c2)) continue;
 
-                    if (modus == "Global")
-                        steuerung.GlobalParameter[c1] = c2;
+                    if (modus == "Blatt")
+                    {
+                        // Nur speichern, wenn Spalte C (Wert) nicht leer ist (z. B. bei leerem Übertrags_Ds)
+                        if (!string.IsNullOrEmpty(c3))
+                            steuerung.BlattParameter[$"{c1}|{c2}"] = c3;
+                    }
                     else
-                        steuerung.BlattParameter[$"{c1}|{c2}"] = c3;
+                    {
+                        steuerung.GlobalParameter[c1] = c2;
+                    }
                 }
             }
+
 
             // 2. SYS_Felder auslesen
             if (workbook.TryGetWorksheet("SYS_Felder", out var felderSheet))
