@@ -156,6 +156,11 @@ namespace BlazorApp1.Services
         {
             var liste = new List<ZeilenInfo>();
             int ersterDs = steuerung.GetErsterDs(sheet.Name);
+            int uebertragsDs = steuerung.GetUebertragsDs(sheet.Name);
+            if (uebertragsDs > 0 && ersterDs <= uebertragsDs)
+                ersterDs = uebertragsDs + 1; // Übertragszeile niemals als Datensatz anzeigen!
+
+
             int letzterDs = steuerung.GetLetzterDs(sheet.Name);
             if (letzterDs <= 0) letzterDs = sheet.LastRowUsed()?.RowNumber() ?? ersterDs;
 
