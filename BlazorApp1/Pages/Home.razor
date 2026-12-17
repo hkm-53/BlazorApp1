@@ -156,6 +156,8 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
                         }
                         else if (feld.Typ.Equals("Kombifeld", StringComparison.OrdinalIgnoreCase))
                         {
+                           
+                            
                             <select class="form-select form-select-sm" @bind="felder[index].Wert">
                                 <option value="">-- wählen --</option>
                                 @foreach (var opt in feld.KombiOptionen)
@@ -176,7 +178,14 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
                         }
                         else
                         {
-                            <input type="text" class="form-control form-control-sm text-end" @bind="felder[index].Wert" />
+                                                      
+                           //<input type="text" class="form-control form-control-sm text-end" @bind="felder[index].Wert" />
+
+                            <input type="text" class="form-control form-control-sm text-end"
+                                   value="@feld.Wert"
+                                   @onchange="@(e => FeldWertGeaendert(index, e.Value?.ToString() ?? ""))" />
+
+
                         }
                     </div>
                 </div>
@@ -414,28 +423,37 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
         originalDateiBytes = ms.ToArray();
         VerarbeiteExcelBytes(originalDateiBytes, "Erfassung");
     }
+
+    
+
+
     private void VerarbeiteExcelBytes(byte[] daten, string zielBlatt, byte[]? paramBytes = null)
     {
+        using var ms = new MemoryStream(daten);
+        using var workbook = new XLWorkbook(ms);
+        
         if (paramBytes != null)
         {
             using var pMs = new MemoryStream(paramBytes);
             using var pWb = new XLWorkbook(pMs);
-            steuerung = ExcelSvc.LeseSteuerung(pWb);
+            steuerung = ExcelSvc.LeseSteuerung(pWb, workbook);
         }
         else
         {
-            using var dMs = new MemoryStream(daten);
-            using var dWb = new XLWorkbook(dMs);
-            steuerung = ExcelSvc.LeseSteuerung(dWb);
+            // using var dMs = new MemoryStream(daten);
+            // using var dWb = new XLWorkbook(dMs);
+            steuerung = ExcelSvc.LeseSteuerung(workbook);
         }
-        using var ms = new MemoryStream(daten);
-        using var workbook = new XLWorkbook(ms);
+        
+        
         verfuegbareBlaetter = ExcelSvc.GetSichtbareBlaetter(workbook);
         var sheet = ExcelSvc.GetArbeitsblatt(workbook, zielBlatt);
         aktuellesBlattName = sheet.Name;
         alleZeilen = ExcelSvc.LeseZeilenListe(sheet, steuerung, out aktuelleZeile);
         felder = ExcelSvc.LeseZeilenFelder(sheet, aktuelleZeile, steuerung);
     }
+
+
     private void BlattWechseln(ChangeEventArgs e)
     {
         string? neuesBlatt = e.Value?.ToString();
@@ -484,4 +502,19 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
         using var streamRef = new DotNetStreamReference(outStream);
         await JS.InvokeVoidAsync("downloadFileFromStream", GeneriereZielDateiname(), streamRef);
     }
+
+
+    private void FeldWertGeaendert(int index, string neuerWert)
+    {
+        felder[index].Wert = neuerWert;
+        if (originalDateiBytes != null)
+        {
+            using var ms = new MemoryStream(originalDateiBytes);
+            using var workbook = new XLWorkbook(ms);
+            ExcelSvc.BerechneFormeln(workbook, aktuellesBlattName, aktuelleZeile, felder, steuerung);
+        }
+    }
+
+
+
 }
