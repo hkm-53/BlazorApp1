@@ -3,9 +3,11 @@ using BlazorApp1.Pages;
 using ClosedXML.Excel;
 using DocumentFormat.OpenXml.Office2010.ExcelAc;
 using DocumentFormat.OpenXml.Spreadsheet;
+using DocumentFormat.OpenXml.Wordprocessing;
 using System.Data;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using static System.Runtime.InteropServices.JavaScript.JSType;
 
 namespace BlazorApp1.Services
@@ -346,6 +348,21 @@ namespace BlazorApp1.Services
                 werteMap[f.SpaltenName] = ParseZahl(f.Wert);
             }
 
+
+            //var vortagMap = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            //if (vortagZeile >= 1)
+            //{
+            //    int letzteSpalte = sheet.Row(kopfZeile).LastCellUsed()?.Address.ColumnNumber ?? 0;
+            //    for (int col = 1; col <= letzteSpalte; col++)
+            //    {
+            //        string name = sheet.Cell(kopfZeile, col).GetString().Trim();
+            //        if (string.IsNullOrEmpty(name)) continue;
+            //        var z = sheet.Cell(vortagZeile, col);
+            //        vortagMap[name] = z.DataType == XLDataType.Number ? z.GetDouble() : ParseZahl(z.GetFormattedString());
+            //    }
+            //}
+
+            // 2. Vortagswerte aus Zeile - 1 lesen (auch wenn in Zeile 2 eine Formel/CachedValue steht!)
             var vortagMap = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
             if (vortagZeile >= 1)
             {
@@ -354,10 +371,21 @@ namespace BlazorApp1.Services
                 {
                     string name = sheet.Cell(kopfZeile, col).GetString().Trim();
                     if (string.IsNullOrEmpty(name)) continue;
+
                     var z = sheet.Cell(vortagZeile, col);
-                    vortagMap[name] = z.DataType == XLDataType.Number ? z.GetDouble() : ParseZahl(z.GetFormattedString());
+                    double wert = 0;
+                    if (z.DataType == XLDataType.Number)
+                        wert = z.GetDouble();
+                    else if (z.HasFormula && z.CachedValue.IsNumber)
+                        wert = z.CachedValue.GetNumber();
+                    else
+                        wert = ParseZahl(z.GetFormattedString());
+
+                    vortagMap[name] = wert;
                 }
             }
+
+
 
             for (int pass = 0; pass < 4; pass++)
             {
@@ -442,6 +470,7 @@ namespace BlazorApp1.Services
             }
             return 0;
         }
+
         private int FindePassendeZeile(IXLWorksheet zielSheet, IXLWorksheet quellSheet, int quellZeile, ExcelSteuerungDaten steuerung)
         {
             var qZelle = quellSheet.Cell(quellZeile, 1);
@@ -470,6 +499,20 @@ namespace BlazorApp1.Services
             if (double.TryParse(bereinigt, NumberStyles.Any, CultureInfo.InvariantCulture, out double dInv)) return dInv;
             return 0;
         }
+        //private string FormatiereZahl(double wert, string format)
+        //{
+        //    int dezimalstellen = 2;
+        //    if (!string.IsNullOrWhiteSpace(format))
+        //    {
+        //        int kommaIdx = format.IndexOf(',');
+        //        if (kommaIdx >= 0)
+        //            dezimalstellen = format.Substring(kommaIdx + 1).Count(c => c == '0' || c == '#');
+        //        else if (format.Contains("0"))
+        //            dezimalstellen = 0;
+        //    }
+        //    return Math.Round(wert, dezimalstellen).ToString($"F{dezimalstellen}", _atCulture);
+        //}
+
         private string FormatiereZahl(double wert, string format)
         {
             int dezimalstellen = 2;
@@ -481,8 +524,10 @@ namespace BlazorApp1.Services
                 else if (format.Contains("0"))
                     dezimalstellen = 0;
             }
-            return Math.Round(wert, dezimalstellen).ToString($"F{dezimalstellen}", _atCulture);
+            return Math.Round(wert, dezimalstellen).ToString($"N{dezimalstellen}", _atCulture);
         }
+
+
         public byte[] SchreibeZeile(byte[] originalBytes, string blattName, int zeile, List<FeldItem> felder, ExcelSteuerungDaten steuerung)
 
 
