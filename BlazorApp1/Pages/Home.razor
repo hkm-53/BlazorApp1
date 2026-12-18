@@ -137,7 +137,9 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
                     <textarea class="form-control" rows="3" @bind="felder[index].Wert"></textarea>
                 </div>
             }
-            else
+            
+            
+           @*  else
             {
                 <!-- BEZEICHNUNG UND FELD IN EINER ZEILE -->
                 <div class="row align-items-center mb-2 py-1 border-bottom">
@@ -190,6 +192,68 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
                     </div>
                 </div>
             }
+ *@
+
+            else
+            {
+                <!-- BEZEICHNUNG (7 Spalten) UND EINGABEFELD (5 Spalten, größere Schrift) -->
+                <div class="row align-items-center mb-2 py-1 border-bottom g-1">
+                    <label class="col-7 col-form-label fw-semibold" style="font-size: 0.95rem; line-height: 1.2;">
+                        @feld.AnzeigeLabel
+                    </label>
+
+                    <div class="col-5">
+                        @if (feld.IstFormel)
+                        {
+                            <input type="text"
+                                   class="form-control text-end fw-bold text-dark"
+                                   style="font-size: 1.05rem; background-color: #e9ecef; border-color: #adb5bd;"
+                                   value="@feld.Wert" readonly />
+                        }
+                        else if (feld.Typ.Equals("Kombifeld", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <select class="form-select fw-bold border-secondary"
+                                    style="font-size: 1rem;"
+                                    @bind="felder[index].Wert">
+                                <option value="">-- wählen --</option>
+                                @foreach (var opt in feld.KombiOptionen)
+                                {
+                                    <option value="@opt.Wert">@opt.AnzeigeText</option>
+                                }
+                            </select>
+                        }
+                        else if (feld.Typ.Equals("DatumAusw", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <input type="date"
+                                   class="form-control fw-bold border-secondary"
+                                   style="font-size: 1rem;"
+                                   value="@feld.Wert"
+                                   @onchange="@(e => felder[index].Wert = e.Value?.ToString() ?? "")" />
+                        }
+                        else if (feld.Typ.Equals("ZeitAusw", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <input type="time"
+                                   class="form-control fw-bold border-secondary"
+                                   style="font-size: 1rem;"
+                                   value="@feld.Wert"
+                                   @onchange="@(e => felder[index].Wert = e.Value?.ToString() ?? "")" />
+                        }
+                        else
+                        {
+                            <input type="text"
+                                   inputmode="decimal"
+                                   class="form-control text-end fw-bold border-secondary"
+                                   style="font-size: 1.1rem; background-color: #ffffff;"
+                                   value="@feld.Wert"
+                                   @onchange="@(e => FeldWertGeaendert(index, e.Value?.ToString() ?? ""))" />
+                        }
+                    </div>
+                </div>
+            }
+
+
+
+
         }
     </div>
 
