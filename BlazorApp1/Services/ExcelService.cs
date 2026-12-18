@@ -299,7 +299,10 @@ namespace BlazorApp1.Services
                 }
                 else if (zelle.DataType == XLDataType.Number)
                 {
-                    wert = zelle.GetDouble().ToString(_atCulture);
+                    //wert = zelle.GetDouble().ToString(_atCulture);
+                    wert = string.IsNullOrWhiteSpace(format)
+                        ? zelle.GetDouble().ToString(_atCulture)
+                        : FormatiereZahl(zelle.GetDouble(), format);
                 }
                 else
                 {
@@ -420,14 +423,26 @@ namespace BlazorApp1.Services
                         continue;
                     }
 
+                    //expr = Regex.Replace(expr, @"VortagDiff\(([^)]+)\)", m =>
+                    //{
+                    //    string target = m.Groups[1].Value.Trim();
+                    //    double aktuell = werteMap.TryGetValue(target, out var a) ? a : 0;
+                    //    double vortag = vortagMap.TryGetValue(target, out var v) ? v : 0;
+                    //    double diff = (aktuell > 0 && aktuell > vortag) ? Math.Round(aktuell - vortag, 4) : 0;
+                    //    return diff.ToString(CultureInfo.InvariantCulture);
+                    //}, RegexOptions.IgnoreCase);
+
                     expr = Regex.Replace(expr, @"VortagDiff\(([^)]+)\)", m =>
                     {
                         string target = m.Groups[1].Value.Trim();
                         double aktuell = werteMap.TryGetValue(target, out var a) ? a : 0;
                         double vortag = vortagMap.TryGetValue(target, out var v) ? v : 0;
-                        double diff = (aktuell > 0 && aktuell > vortag) ? Math.Round(aktuell - vortag, 4) : 0;
+                        double diff = (aktuell > 0 && vortag > 0 && aktuell > vortag) ? Math.Round(aktuell - vortag, 4) : 0;
                         return diff.ToString(CultureInfo.InvariantCulture);
                     }, RegexOptions.IgnoreCase);
+
+
+
 
                     expr = Regex.Replace(expr, @"(\d+),(\d+)", "$1.$2");
 
