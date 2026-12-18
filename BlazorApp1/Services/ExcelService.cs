@@ -432,15 +432,42 @@ namespace BlazorApp1.Services
                     //    return diff.ToString(CultureInfo.InvariantCulture);
                     //}, RegexOptions.IgnoreCase);
 
+                    //expr = Regex.Replace(expr, @"VortagDiff\(([^)]+)\)", m =>
+                    //{
+                    //    string target = m.Groups[1].Value.Trim();
+                    //    double aktuell = werteMap.TryGetValue(target, out var a) ? a : 0;
+                    //    double vortag = vortagMap.TryGetValue(target, out var v) ? v : 0;
+                    //    double diff = (aktuell > 0 && vortag > 0 && aktuell > vortag) ? Math.Round(aktuell - vortag, 4) : 0;
+                    //    return diff.ToString(CultureInfo.InvariantCulture);
+                    //}, RegexOptions.IgnoreCase);
+
+                    // B) VortagDiff(Feldname) ersetzen
+                    bool vortagWarLeer = false;
                     expr = Regex.Replace(expr, @"VortagDiff\(([^)]+)\)", m =>
                     {
                         string target = m.Groups[1].Value.Trim();
                         double aktuell = werteMap.TryGetValue(target, out var a) ? a : 0;
                         double vortag = vortagMap.TryGetValue(target, out var v) ? v : 0;
-                        double diff = (aktuell > 0 && vortag > 0 && aktuell > vortag) ? Math.Round(aktuell - vortag, 4) : 0;
+
+                        if (aktuell > 0 && vortag <= 0)
+                        {
+                            vortagWarLeer = true;
+                            return "0";
+                        }
+
+                        double diff = (aktuell > 0 && vortag > 0 && aktuell > vortag)
+                            ? Math.Round(aktuell - vortag, 4)
+                            : 0;
                         return diff.ToString(CultureInfo.InvariantCulture);
                     }, RegexOptions.IgnoreCase);
 
+                    // Wenn der gesamte Ausdruck nur VortagDiff(...) war und der Vortag leer ist -> direkt "Vortag leer" anzeigen!
+                    if (vortagWarLeer && f.Formel.Trim().TrimStart('=').Trim().StartsWith("VortagDiff(", StringComparison.OrdinalIgnoreCase))
+                    {
+                        werteMap[f.SpaltenName] = 0;
+                        f.Wert = "Vortag leer";
+                        continue;
+                    }
 
 
 
