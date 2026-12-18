@@ -238,7 +238,7 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
                                    value="@feld.Wert"
                                    @onchange="@(e => felder[index].Wert = e.Value?.ToString() ?? "")" />
                         }
-                        else
+@*                         else
                         {
                             <input type="text"
                                    inputmode="decimal"
@@ -246,7 +246,21 @@ else if (menueListe.Count > 0 && alleZeilen.Count == 0 && !zeigeDriveBrowser)
                                    style="font-size: 1.1rem; background-color: #ffffff;"
                                    value="@feld.Wert"
                                    @onchange="@(e => FeldWertGeaendert(index, e.Value?.ToString() ?? ""))" />
+                        } *@
+
+                        else
+                        {
+                            <input type="text"
+                                   inputmode="@(feld.Format.Contains("-") ? "text" : "decimal")"
+                                   class="form-control text-end fw-bold border-secondary"
+                                   style="font-size: 1.1rem; background-color: #ffffff;"
+                                   value="@feld.Wert"
+                                   @onchange="@(e => FeldWertGeaendert(index, e.Value?.ToString() ?? ""))" />
                         }
+
+
+
+
                     </div>
                 </div>
             }
